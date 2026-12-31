@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="logo.png">
+<title>مشتريات ومبيعات محل الموبايلات</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#edf2f3;--card:#fff;--ink:#12272e;--mute:#587078;--line:#d3dee1;--main:#0f4c5c;--on:#fff;--gold:#f2a900;--bad:#b3261e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c181c;--card:#15262c;--ink:#e6eff1;--mute:#97adb4;--line:#294149;--main:#62b6c9;--on:#062028;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Cairo,Tahoma,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+header{display:flex;gap:12px;align-items:center}
+#logo{width:88px;height:88px;border-radius:16px;flex:none;background:#111 url(logo.png) center/145%}
+h1{font-size:19px;margin:0}h2{font-size:17px;margin:20px 0 8px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0}
+button,input,select{font:inherit;color:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:9px;width:100%}
+button{cursor:pointer;font-weight:600}
+nav button.on,.go{background:var(--main);color:var(--on);border-color:var(--main)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.profit{border-inline-start:6px solid var(--gold)}
+.big{font-size:32px;font-weight:800}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+label{display:block;margin-bottom:10px;font-size:14px;color:var(--mute)}
+label input,label select{color:var(--ink);font-size:16px;margin-top:3px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.row small{display:block;color:var(--mute)}
+nav button{font-size:14px;padding:8px 2px}
+.row button{width:auto;padding:2px 10px;font-size:13px}
+.low{color:var(--bad);font-weight:600}
+#msg{min-height:1.6em;margin:8px 0;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<header><div id="logo" role="img" aria-label="Atlas Soft"></div><h1>محل الموبايلات<br><small style="font-weight:400">المشتريات والمبيعات</small></h1></header>
+<nav></nav>
+<div id="msg" role="status"></div>
+<div id="view"></div>
+</main>
+
+<div id="auth" style="position:fixed;inset:0;background:var(--bg);z-index:20;padding:40px 16px">
+  <div class="box" style="max-width:360px;margin:auto">
+    <label>الإيميل<input id="em" type="email"></label>
+    <label>الباسورد (٦ حروف أو أكتر)<input id="pw" type="password"></label>
+    <button id="in" class="go">دخول</button>
+    <p><button id="up">حساب جديد</button></p>
+    <p id="am">استنى...</p>
+  </div>
+</div>
+
+<script>
+const tabs={home:'الرئيسية',sell:'بيع',buy:'شراء',stock:'المخزن',fix:'صيانة',exp:'مصاريف',debt:'الآجل'};
+const cats=['موبايلات','بطاريات','شواحن وكابلات','سماعات','جرابات واسكرينات','قطع غيار','أخرى'];
+let db={items:[],ops:[]},tab='home',armed='',find='';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const money=n=>Math.round(n).toLocaleString('en')+' ج.م';
+const save=()=>{};
+const say=(m,bad)=>{$('#msg').className=bad?'low':'';$('#msg').textContent=m};
+const field=(id,label,type='text',extra='')=>`<label>${label}<input id="${id}" type="${type}" ${type==='number'?'min="0" step="any" inputmode="decimal"':''} ${extra}></label>`;
+const byCode=c=>db.items.find(i=>i.code===c.trim());
+const kind={sell:'بيع',buy:'شراء',fix:'صيانة',exp:'مصروف'};
+const total=o=>o.q*o.price;
+const btn=(a,id,label)=>`<button type="button" data-a="${a}" data-id="${esc(id)}">${armed===a+id?'اضغط تاني للتأكيد':label}</button>`;
+const row=(title,sub,side)=>`<div class="row"><div>${title}<small>${sub}</small></div><div>${side}</div></div>`;
+const history=list=>list.length?list.slice().reverse().slice(0,20).map(o=>row(`${kind[o.t]}: ${esc(o.n)}${o.q>1?' × '+o.q:''}`,[new Date(o.d).toLocaleDateString('ar-EG'),o.who,o.imei&&'IMEI: '+o.imei].filter(Boolean).map(esc).join('، '),`<b>${money(total(o))}</b> ${btn('undo',o.id,'إلغاء')}`)).join(''):'<p>لسه مفيش عمليات هنا.</p>';
+const form=(inner,label)=>`<form class="box" id="f">${inner}<button class="go">${label}</button></form>`;
+const codes=()=>`<datalist id="codes">${db.items.map(i=>`<option value="${esc(i.code)}">${esc(i.n)}</option>`).join('')}</datalist>`;
+const paid=()=>field('paid','المدفوع (سيبه فاضي لو دفع كامل)','number');
+function stockList(){
+ const l=db.items.filter(i=>(i.code+' '+i.n+' '+i.cat).toLowerCase().includes(find.toLowerCase()));
+ return l.map(i=>row(esc(i.n),`كود ${esc(i.code)}، ${esc(i.cat)}<br>شراء ${money(i.c)}، بيع ${money(i.p)}`,`<span class="${i.q<3?'low':''}">${i.q} قطعة</span>`)).join('')||'<p>مفيش صنف بالاسم أو الكود ده.</p>';
+}
+function draw(){
+ $('nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<button class="${k===tab?'on':''}" data-tab="${k}">${v}</button>`).join('');
+ const today=db.ops.filter(o=>new Date(o.d).toDateString()===new Date().toDateString());
+ const sum=(t,f=total)=>today.filter(o=>o.t===t).reduce((a,o)=>a+f(o),0);
+ let h='';
+ if(tab==='home'){
+  const profit=sum('sell',o=>o.q*(o.price-o.cost))+sum('fix',o=>o.price-o.cost)-sum('exp');
+  const low=db.items.filter(i=>i.q<3);
+  h=`<div class="box profit">صافي ربح النهارده<div class="big">${money(profit)}</div></div>
+  <div class="two">${[['مبيعات','sell'],['مشتريات','buy'],['صيانة','fix'],['مصاريف','exp']].map(([l,t])=>`<div class="box">${l} النهارده<br><b>${money(sum(t))}</b></div>`).join('')}</div>
+  ${low.length?`<p class="low">قرّب يخلص: ${low.map(i=>esc(i.n)).join('، ')}</p>`:''}<h2>آخر العمليات</h2>${history(db.ops)}`;
+ }else if(tab==='sell'){
+  h=form(field('code','اكتب كود الصنف أو امسحه بالباركود','text','list="codes" autocomplete="off"')+codes()+'<p id="found"></p>'+field('q','الكمية','number','value="1"')+field('price','سعر البيع للقطعة','number')+field('who','اسم العميل (لازم في الآجل)')+field('imei','رقم IMEI (للموبايلات)')+paid(),'سجّل البيع');
+ }else if(tab==='buy'){
+  h=form(field('code','كود الصنف','text','list="codes" autocomplete="off"')+codes()+field('name','اسم الصنف')+`<label>القسم<select id="cat">${cats.map(c=>`<option>${c}</option>`).join('')}</select></label>`+field('q','الكمية','number','value="1"')+field('price','سعر الشراء للقطعة','number')+field('sale','سعر البيع','number')+field('who','اسم المورد (لازم في الآجل)')+paid(),'سجّل الشراء');
+ }else if(tab==='stock'){
+  h=`<div class="box">قيمة البضاعة بسعر الشراء<div class="big">${money(db.items.reduce((a,i)=>a+i.q*i.c,0))}</div></div>${field('find','دوّر بالاسم أو الكود أو القسم','search',`value="${esc(find)}"`)}<div id="list">${stockList()}</div><p>${btn('wipe','','امسح كل البيانات')}</p>`;
+ }else if(tab==='fix'){
+  h=form(field('who','اسم العميل')+field('name','الجهاز والعطل')+field('price','تمن الصيانة','number')+field('cost','تكلفة قطع الغيار من برا المخزن','number')+paid(),'سجّل الصيانة')+history(db.ops.filter(o=>o.t==='fix'));
+ }else if(tab==='exp'){
+  h=form(field('name','المصروف (إيجار، كهربا، مرتب...)')+field('price','المبلغ','number'),'سجّل المصروف')+history(db.ops.filter(o=>o.t==='exp'));
+ }else{
+  const list=(t,title)=>{const l=db.ops.filter(o=>o.t!=='exp'&&(o.t==='buy')===t&&total(o)-o.paid>0.5);return `<h2>${title}: ${money(l.reduce((a,o)=>a+total(o)-o.paid,0))}</h2>`+(l.map(o=>row(esc(o.who),esc(o.n),`<b>${money(total(o)-o.paid)}</b> ${btn('pay',o.id,'اتسدد')}`)).join('')||'<p>مفيش.</p>')};
+  h=list(false,'فلوس ليك عند العملاء')+list(true,'فلوس عليك للموردين');
+ }
+ $('#view').innerHTML=h;
+}
+addEventListener('input',e=>{
+ const {id,value}=e.target;
+ if(id==='find'){find=value;$('#list').innerHTML=stockList()}
+ if(id!=='code')return;
+ const i=byCode(value);
+ if(tab==='sell'){
+  $('#found').textContent=i?`${i.n}، متاح ${i.q}`:value?'مفيش صنف بالكود ده':'';
+  $('#price').value=i?i.p:'';
+ }else{
+  $('#name').value=i?i.n:'';$('#cat').value=i?i.cat:cats[0];$('#price').value=i?Math.round(i.c):'';$('#sale').value=i?i.p:'';
+ }
+});
+addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='code'){e.preventDefault();$('#q').focus()}});
+addEventListener('click',e=>{
+ const d=e.target.dataset;
+ if(d.tab){tab=d.tab;armed='';say('');draw();return}
+ if(!d.a)return;
+ if(armed!==d.a+d.id){armed=d.a+d.id;draw();return}
+ armed='';
+ const o=db.ops.find(x=>x.id===d.id);
+ if(d.a==='wipe')db={items:[],ops:[]};
+ if(d.a==='pay')o.paid=total(o);
+ if(d.a==='undo'){
+  const i=db.items.find(x=>x.code===o.code)||db.items.find(x=>x.n===o.n);
+  if(o.t==='buy'&&i){
+   if(i.q<o.q){say('مينفعش تلغي الشراء ده، جزء منه اتباع.',1);draw();return}
+   const left=i.q-o.q;if(left)i.c=Math.max(0,(i.c*i.q-total(o))/left);i.q=left;
+  }
+  if(o.t==='sell'&&i){i.c=(i.c*i.q+o.cost*o.q)/(i.q+o.q);i.q+=o.q}
+  db.ops=db.ops.filter(x=>x!==o);
+ }
+ save();draw();
+});
+addEventListener('submit',e=>{
+ e.preventDefault();
+ const v=id=>$('#'+id)?.value.trim()||'';
+ const q=$('#q')?+v('q'):1,price=+v('price'),paidNow=v('paid')===''?q*price:+v('paid');
+ if(!Number.isInteger(q)||q<1||!(price>0))return say('اكتب كمية وسعر أكبر من صفر.',1);
+ if(paidNow<0||paidNow>q*price)return say('المدفوع لازم يكون من صفر لحد الإجمالي.',1);
+ if(paidNow<q*price&&!v('who'))return say('اكتب الاسم عشان الباقي يتسجل آجل.',1);
+ const o={id:String(Date.now()),t:tab,q,price,paid:paidNow,who:v('who'),imei:v('imei'),n:v('name'),cost:+v('cost')||0,d:Date.now()};
+ if(tab==='sell'){
+  const i=byCode(v('code'));
+  if(!i)return say('مفيش صنف بالكود ده. سجّله من «شراء» الأول.',1);
+  if(q>i.q)return say('المتاح '+i.q+' بس.',1);
+  i.q-=q;Object.assign(o,{n:i.n,code:i.code,cost:i.c});
+ }else if(tab==='buy'){
+  if(!v('code')||!o.n)return say('اكتب كود الصنف واسمه.',1);
+  let i=byCode(v('code'));
+  if(!i){i={code:v('code'),q:0,c:0,p:price};db.items.push(i)}
+  i.n=o.n;i.cat=v('cat');i.c=(i.c*i.q+price*q)/(i.q+q);i.q+=q;
+  if(+v('sale')>0)i.p=+v('sale');
+  o.code=i.code;
+ }else if(!o.n)return say('اكتب الوصف الأول.',1);
+ db.ops.push(o);draw();say('اتسجّل ✓');save();
+});
+draw();
+</script>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDkE2743-YTBJj9hpzhRwX2jWzHI1MRxys",
+  authDomain: "atlas-shop-a585a.firebaseapp.com",
+  projectId: "atlas-shop-a585a",
+  storageBucket: "atlas-shop-a585a.firebasestorage.app",
+  messagingSenderId: "865749801556",
+  appId: "1:865749801556:web:720e1b54e0b12b8e276bc1"
+};
+
+const app=initializeApp(firebaseConfig), auth=getAuth(app), store=getFirestore(app);
+const el=id=>document.getElementById(id);
+let ref=null, last='';
+
+const login=fn=>fn(auth,el('em').value.trim(),el('pw').value)
+  .catch(e=>el('am').textContent='حصلت مشكلة: '+e.code);
+el('in').onclick=()=>login(signInWithEmailAndPassword);
+el('up').onclick=()=>login(createUserWithEmailAndPassword);
+
+const out=document.createElement('button');
+out.textContent='خروج';
+out.onclick=()=>signOut(auth).then(()=>location.reload());
+document.querySelector('main').append(out);
+
+onAuthStateChanged(auth,async user=>{
+  if(!user){el('am').textContent='';return}
+  try{
+    const r=doc(store,'shops',user.uid), s=await getDoc(r);
+    db=s.exists()?JSON.parse(s.data().json):{items:[],ops:[]};
+    ref=r; last=JSON.stringify(db); draw();
+    el('auth').style.display='none';
+  }catch(e){el('am').textContent='مقدرتش أحمّل البيانات: '+e.code}
+});
+
+function push(){
+  const now=JSON.stringify(db);
+  if(!ref||now===last)return;
+  last=now;
+  setDoc(ref,{json:now}).catch(()=>say('الحفظ أونلاين فشل، اتأكد من النت.',1));
+}
+addEventListener('click',push);
+addEventListener('submit',push);
+</script>
+</body>
+</html>
